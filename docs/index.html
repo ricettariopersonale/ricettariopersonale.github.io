@@ -52,6 +52,19 @@
     </form>
   </dialog>
 
+  <dialog id="shop-dialog" class="sheet">
+    <form method="dialog" id="shop-form">
+      <h2>Aggiungi alla spesa</h2>
+      <p class="muted" id="shop-info"></p>
+      <ul class="shop-pick" id="shop-pick"></ul>
+      <div class="actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="shop-cancel">Annulla</button>
+        <button type="submit" class="btn primary" id="shop-go">Aggiungi</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="js/app.js"></script>

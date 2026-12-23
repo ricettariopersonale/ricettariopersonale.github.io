@@ -222,6 +222,39 @@ textarea { resize: vertical; line-height: 1.45; }
 .busy .msg::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Lista della spesa */
+.cart { position: relative; }
+.badge {
+  position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.btn.wide { width: 100%; margin-top: 12px; }
+.btn.small { padding: 6px 12px; font-size: 14px; }
+.shop-pick, .shop-items { list-style: none; margin: 0; padding: 0; }
+.shop-pick { max-height: 50dvh; overflow-y: auto; margin: 10px 0 14px; }
+.shop-pick li, .shop-items li { border-bottom: 1px solid var(--line); }
+.shop-pick li:last-child, .shop-items li:last-child { border-bottom: 0; }
+.shop-pick label { display: flex; align-items: center; gap: 12px; padding: 11px 0; cursor: pointer; }
+.shop-pick input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }
+.shop-pick label:has(input:not(:checked)) { color: var(--done); }
+.shop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shop-pick .muted, .shop-check b { text-align: right; max-width: 45%; }
+.shop-add { display: flex; gap: 8px; margin-top: 4px; }
+.shop-add input { flex: 1; }
+.shop-items li { display: flex; align-items: center; }
+.shop-items .icon-btn { color: var(--ink-2); margin-right: -8px; }
+.shop-check {
+  flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 11px 0;
+  border: 0; background: none; text-align: left; cursor: pointer;
+}
+.shop-name small { display: block; color: var(--ink-2); font-size: 13px; }
+.shop-check b { font-weight: 600; }
+.shop-items li.done .shop-check, .shop-items li.done small { color: var(--done); }
+.shop-items li.done .shop-name { text-decoration: line-through; }
+.shop-items li.done .box { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.shopping .actions { margin-top: 16px; }
+
 /* Impostazioni */
 .settings .block:first-child { margin-top: 4px; }
 .cats { list-style: none; margin: 0 0 12px; padding: 0; }

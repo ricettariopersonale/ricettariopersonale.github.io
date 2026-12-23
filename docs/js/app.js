@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { importRecipe, makeThumb, fileToThumb } from './importer.js';
+import { parseIngredient, addToList, itemQty, itemSources, listText, formatQty, isTapWater } from './shopping.js';
 
 const DEFAULT_CATEGORIES = [
   { id: 'antipasti', name: 'Antipasti', emoji: '🫒' },
@@ -21,7 +22,7 @@ const GUESS = [
   [/salse|sugo|sughi|condiment|pesto|ragù|marmellat|confettur|crema/i, 'salse'],
 ];
 
-const state = { recipes: [], categories: [], settings: {}, filter: 'all', query: '' };
+const state = { recipes: [], categories: [], shopping: [], settings: {}, filter: 'all', query: '' };
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +34,7 @@ const catById = (id) => state.categories.find((c) => c.id === id) || state.categ
 async function init() {
   state.categories = (await db.getKV('categories')) || DEFAULT_CATEGORIES;
   state.settings = (await db.getKV('settings')) || {};
+  state.shopping = (await db.getKV('shopping')) || [];
   state.recipes = await db.all();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
@@ -41,6 +43,7 @@ async function init() {
   $('#back').onclick = () => (history.length > 1 ? history.back() : go('#/'));
   $('#fab').onclick = () => openAdd();
   setupAddDialog();
+  $('#shop-cancel').onclick = () => $('#shop-dialog').close();
   route();
   handleShare();
 }
@@ -49,11 +52,13 @@ function go(hash) { location.hash = hash; }
 
 function route() {
   releaseWakeLock();
+  if ($('#shop-dialog').open) $('#shop-dialog').close();
   const [, page, id] = location.hash.replace(/^#\/?/, '#/').split('/');
   window.scrollTo(0, 0);
   if (page === 'r' && id) return renderDetail(id);
   if (page === 'edit') return renderEdit(id);
   if (page === 'settings') return renderSettings();
+  if (page === 'spesa') return renderShopping();
   renderHome();
 }
 
@@ -69,7 +74,7 @@ function setBar({ title = 'Ricettario', back = false, actions = '', fab = false 
 function renderHome() {
   setBar({
     fab: true,
-    actions: `<button class="icon-btn" id="settings-btn" aria-label="Impostazioni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`,
+    actions: `${cartLink()}<button class="icon-btn" id="settings-btn" aria-label="Impostazioni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`,
   });
   $('#settings-btn').onclick = () => go('#/settings');
 
@@ -155,7 +160,7 @@ async function renderDetail(id) {
   const c = catById(r.category);
   setBar({
     back: true, title: '',
-    actions: `<button class="icon-btn" id="edit-btn" aria-label="Modifica"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></button>`,
+    actions: `${cartLink()}<button class="icon-btn" id="edit-btn" aria-label="Modifica"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></button>`,
   });
   $('#edit-btn').onclick = () => go('#/edit/' + id);
 
@@ -183,6 +188,7 @@ async function renderDetail(id) {
           </div>` : r.yieldText ? `<span class="muted">${esc(r.yieldText)}</span>` : ''}
         </div>
         <ul class="ingredients" id="ing"></ul>
+        ${r.ingredients.some((x) => !x.startsWith('## ')) ? `<button class="btn ghost wide" id="shop-btn">Aggiungi alla lista della spesa</button>` : ''}
       </section>
 
       <section class="block">
@@ -213,6 +219,7 @@ async function renderDetail(id) {
     $('#s-minus').onclick = () => { if (servings > 1) { servings--; drawIng(); } };
     $('#s-plus').onclick = () => { servings++; drawIng(); };
   }
+  $('#shop-btn')?.addEventListener('click', () => openShopDialog(r, servings));
   $('#steps').onclick = (e) => e.target.closest('li.step')?.classList.toggle('done');
 
   requestWakeLock();
@@ -235,6 +242,122 @@ function releaseWakeLock() { wakeLock?.release?.(); wakeLock = null; }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && location.hash.startsWith('#/r/')) requestWakeLock();
 });
+
+/* ---------------- Lista della spesa ---------------- */
+
+const saveShopping = () => db.setKV('shopping', state.shopping);
+
+function cartLink() {
+  const n = state.shopping.filter((x) => !x.done).length;
+  return `<a class="icon-btn cart" href="#/spesa" aria-label="Lista della spesa${n ? `, ${n} da prendere` : ''}"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12h11L21 7H6"/></svg>${n ? `<span class="badge">${n}</span>` : ''}</a>`;
+}
+
+function openShopDialog(r, servings) {
+  const f = servings && r.servings ? servings / r.servings : 1;
+  const rows = r.ingredients.filter((x) => !x.startsWith('## ')).map((x) => {
+    const p = parseIngredient(x, f);
+    // Riga non interpretata: resta il testo della ricetta, ricalcolato dove possibile.
+    return p.unread ? { ...p, name: scaleLine(x, f) } : p;
+  });
+  const already = state.shopping.some((x) => !x.done && x.parts.some((p) => p.recipeId === r.id));
+  $('#shop-info').textContent = (servings ? `Quantità per ${servings} ${servings === 1 ? 'porzione' : 'porzioni'}. ` : '') +
+    'Togli la spunta a quello che hai già in casa.' +
+    (already ? ' Questa ricetta è già in lista: le quantità si sommeranno.' : '');
+  $('#shop-pick').innerHTML = rows.map((p, i) => `<li><label>
+      <input type="checkbox" data-i="${i}" ${isTapWater(p) ? '' : 'checked'}>
+      <span class="shop-name">${esc(p.name)}</span>
+      <span class="muted">${p.qty != null ? formatQty(p.qty, p.unit) : p.qb ? 'q.b.' : ''}</span>
+    </label></li>`).join('');
+  const picked = () => [...$('#shop-pick').querySelectorAll('input:checked')].map((x) => rows[+x.dataset.i]);
+  const count = () => {
+    const n = picked().length;
+    $('#shop-go').textContent = n ? `Aggiungi (${n})` : 'Aggiungi';
+    $('#shop-go').disabled = !n;
+  };
+  count();
+  $('#shop-pick').onchange = count;
+  $('#shop-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const sel = picked();
+    sel.forEach((p) => addToList(state.shopping, p, r));
+    $('#shop-dialog').close();
+    await saveShopping();
+    const cart = $('#bar-actions .cart');
+    if (cart) cart.outerHTML = cartLink();
+    toast(sel.length === 1 ? '1 ingrediente aggiunto alla lista' : `${sel.length} ingredienti aggiunti alla lista`);
+  };
+  $('#shop-dialog').showModal();
+  $('#shop-pick').scrollTop = 0;
+}
+
+function renderShopping() {
+  setBar({ back: true, title: 'Lista della spesa' });
+  view.innerHTML = `
+    <div class="shopping">
+      <form class="shop-add" id="shop-add">
+        <input id="shop-text" placeholder="Aggiungi, es. latte 1 l" autocomplete="off" enterkeyhint="done" aria-label="Aggiungi alla lista">
+        <button class="btn primary">Aggiungi</button>
+      </form>
+      <div id="shop-list"></div>
+    </div>`;
+  $('#shop-add').onsubmit = async (e) => {
+    e.preventDefault();
+    const t = $('#shop-text').value.trim();
+    if (!t) return;
+    addToList(state.shopping, parseIngredient(t));
+    $('#shop-text').value = '';
+    drawShopping();
+    await saveShopping();
+  };
+  $('#shop-list').onclick = async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    const id = e.target.closest('li')?.dataset.id;
+    if (act === 'toggle') { const x = state.shopping.find((i) => i.id === id); x.done = !x.done; }
+    if (act === 'del') state.shopping = state.shopping.filter((i) => i.id !== id);
+    if (act === 'clear-done') state.shopping = state.shopping.filter((i) => !i.done);
+    if (act === 'clear') {
+      if (!confirm('Svuotare tutta la lista della spesa?')) return;
+      state.shopping = [];
+    }
+    if (act === 'share') return shareShopping();
+    drawShopping();
+    if (act === 'toggle') $(`#shop-list li[data-id="${id}"] .shop-check`)?.focus({ preventScroll: true });
+    await saveShopping();
+  };
+  drawShopping();
+}
+
+function drawShopping() {
+  const todo = state.shopping.filter((x) => !x.done), done = state.shopping.filter((x) => x.done);
+  const row = (x) => {
+    const q = itemQty(x), src = itemSources(x);
+    return `<li class="${x.done ? 'done' : ''}" data-id="${esc(x.id)}">
+      <button class="shop-check" data-act="toggle" role="checkbox" aria-checked="${x.done}">
+        <span class="box"></span>
+        <span class="shop-name">${esc(x.name)}${src.length ? `<small>${esc(src.join(', '))}</small>` : ''}</span>
+        ${q ? `<b>${esc(q)}</b>` : ''}
+      </button>
+      <button class="icon-btn sm" data-act="del" aria-label="Togli ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </li>`;
+  };
+  $('#shop-list').innerHTML = !state.shopping.length
+    ? `<div class="empty"><div class="empty-art">🛒</div><h2>La lista è vuota</h2><p>Apri una ricetta e tocca <b>Aggiungi alla lista della spesa</b>, oppure scrivi qui sopra.</p></div>`
+    : `${todo.length ? `<section class="block"><h2>Da prendere</h2><ul class="shop-items">${todo.map(row).join('')}</ul></section>` : '<p class="none">Hai preso tutto.</p>'}
+      ${done.length ? `<section class="block"><div class="block-head"><h2>Presi</h2><button class="btn ghost small" data-act="clear-done">Togli i presi</button></div><ul class="shop-items">${done.map(row).join('')}</ul></section>` : ''}
+      <div class="actions">
+        <button class="btn danger" data-act="clear">Svuota</button><span class="spacer"></span>
+        ${todo.length ? '<button class="btn primary" data-act="share">Condividi</button>' : ''}
+      </div>`;
+}
+
+async function shareShopping() {
+  const text = listText(state.shopping);
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast('Lista copiata'); } catch { toast('Non riesco a condividere la lista.'); }
+}
 
 /* ---------------- Porzioni ---------------- */
 
@@ -524,7 +647,7 @@ function renderSettings() {
   };
 
   $('#export').onclick = () => {
-    const data = { app: 'ricettario', version: 1, exportedAt: new Date().toISOString(), categories: state.categories, recipes: state.recipes };
+    const data = { app: 'ricettario', version: 1, exportedAt: new Date().toISOString(), categories: state.categories, recipes: state.recipes, shopping: state.shopping };
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })),
       download: `ricettario-${new Date().toISOString().slice(0, 10)}.json`,
@@ -540,6 +663,7 @@ function renderSettings() {
       for (const c of data.categories || []) if (!state.categories.find((x) => x.id === c.id)) state.categories.push(c);
       for (const r of data.recipes) await saveRecipe(r);
       await saveCats();
+      if (!state.shopping.length && Array.isArray(data.shopping)) { state.shopping = data.shopping; await saveShopping(); }
       toast(`${data.recipes.length} ricette importate`);
       renderSettings();
     } catch { toast('File di backup non valido.'); }
