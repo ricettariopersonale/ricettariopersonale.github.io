@@ -12,8 +12,8 @@ copia titolo, foto in anteprima, ingredienti con quantità e procedimento. Nient
   Categoria scelta a mano o indovinata in automatico.
 - Scheda ricetta: ingredienti da spuntare, porzioni modificabili (le quantità si ricalcolano),
   passaggi numerati da segnare come fatti, schermo sempre acceso mentre è aperta.
-- Lista della spesa unica per tutte le ricette: dalla scheda si scelgono gli ingredienti da aggiungere, con le
-  quantità per le porzioni impostate. Lo stesso ingrediente da più ricette viene sommato. Si possono aggiungere
+- Lista della spesa unica per tutte le ricette: il carrello accanto a ogni ingrediente lo aggiunge o lo toglie
+  (oppure se ne scelgono più insieme), con le quantità per le porzioni impostate. Lo stesso ingrediente da più ricette viene sommato. Si possono aggiungere
   voci a mano, spuntare quelle prese e condividere la lista come testo.
 - Modifica di ogni campo, note personali, foto propria, ricette scritte a mano.
 - Categorie personalizzabili (nome, icona, ordine).

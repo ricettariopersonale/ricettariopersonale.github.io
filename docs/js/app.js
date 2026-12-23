@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { importRecipe, makeThumb, fileToThumb } from './importer.js';
-import { parseIngredient, addToList, itemQty, itemSources, listText, formatQty, isTapWater } from './shopping.js';
+import { parseIngredient, addToList, itemQty, itemSources, listText, formatQty, isTapWater, inList, removeFromList } from './shopping.js';
 
 const DEFAULT_CATEGORIES = [
   { id: 'antipasti', name: 'Antipasti', emoji: '🫒' },
@@ -188,7 +188,7 @@ async function renderDetail(id) {
           </div>` : r.yieldText ? `<span class="muted">${esc(r.yieldText)}</span>` : ''}
         </div>
         <ul class="ingredients" id="ing"></ul>
-        ${r.ingredients.some((x) => !x.startsWith('## ')) ? `<button class="btn ghost wide" id="shop-btn">Aggiungi alla lista della spesa</button>` : ''}
+        ${r.ingredients.some((x) => !x.startsWith('## ')) ? `<button class="btn ghost wide" id="shop-btn">Aggiungi più ingredienti alla spesa</button>` : ''}
       </section>
 
       <section class="block">
@@ -205,13 +205,27 @@ async function renderDetail(id) {
     const f = servings && r.servings ? servings / r.servings : 1;
     $('#ing').innerHTML = r.ingredients.map((x, i) => x.startsWith('## ')
       ? `<li class="sub">${esc(x.slice(3))}</li>`
-      : `<li class="${checked.has(i) ? 'done' : ''}" data-i="${i}"><span class="box"></span><span>${esc(scaleLine(x, f))}</span></li>`).join('');
+      : `<li class="${checked.has(i) ? 'done' : ''}" data-i="${i}"><span class="box"></span><span class="ing-text">${esc(scaleLine(x, f))}</span>${ingCart(x, inList(state.shopping, r.id, x))}</li>`).join('');
     if (servings) $('#s-val').textContent = `${servings} ${servings === 1 ? 'porzione' : 'porzioni'}`;
   };
   drawIng();
-  $('#ing').onclick = (e) => {
+  $('#ing').onclick = async (e) => {
     const li = e.target.closest('li[data-i]'); if (!li) return;
     const i = +li.dataset.i;
+    if (e.target.closest('.ing-cart')) {
+      const x = r.ingredients[i], p = shopRow(x, servings && r.servings ? servings / r.servings : 1);
+      if (inList(state.shopping, r.id, x)) {
+        state.shopping = removeFromList(state.shopping, r.id, x);
+        toast(`${p.name}: tolto dalla lista`);
+      } else {
+        addToList(state.shopping, p, r, x);
+        toast(`${p.name}${p.qty != null ? ' ' + formatQty(p.qty, p.unit) : ''}: in lista`);
+      }
+      drawIng();
+      refreshCart();
+      $(`#ing li[data-i="${i}"] .ing-cart`)?.focus({ preventScroll: true });
+      return saveShopping();
+    }
     checked.has(i) ? checked.delete(i) : checked.add(i);
     li.classList.toggle('done');
   };
@@ -219,7 +233,7 @@ async function renderDetail(id) {
     $('#s-minus').onclick = () => { if (servings > 1) { servings--; drawIng(); } };
     $('#s-plus').onclick = () => { servings++; drawIng(); };
   }
-  $('#shop-btn')?.addEventListener('click', () => openShopDialog(r, servings));
+  $('#shop-btn')?.addEventListener('click', () => openShopDialog(r, servings, drawIng));
   $('#steps').onclick = (e) => e.target.closest('li.step')?.classList.toggle('done');
 
   requestWakeLock();
@@ -252,19 +266,32 @@ function cartLink() {
   return `<a class="icon-btn cart" href="#/spesa" aria-label="Lista della spesa${n ? `, ${n} da prendere` : ''}"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12h11L21 7H6"/></svg>${n ? `<span class="badge">${n}</span>` : ''}</a>`;
 }
 
-function openShopDialog(r, servings) {
+function refreshCart() {
+  const cart = $('#bar-actions .cart');
+  if (cart) cart.outerHTML = cartLink();
+}
+
+function ingCart(line, on) {
+  return `<button class="ing-cart ${on ? 'on' : ''}" aria-pressed="${on}" aria-label="Lista della spesa: ${esc(line)}">${on
+    ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12h11L21 7H6"/></svg>'}</button>`;
+}
+
+function shopRow(x, f) {
+  const p = parseIngredient(x, f);
+  // Riga non interpretata: resta il testo della ricetta, ricalcolato dove possibile.
+  return { ...p, name: p.unread ? scaleLine(x, f) : p.name, line: x };
+}
+
+function openShopDialog(r, servings, onDone) {
   const f = servings && r.servings ? servings / r.servings : 1;
-  const rows = r.ingredients.filter((x) => !x.startsWith('## ')).map((x) => {
-    const p = parseIngredient(x, f);
-    // Riga non interpretata: resta il testo della ricetta, ricalcolato dove possibile.
-    return p.unread ? { ...p, name: scaleLine(x, f) } : p;
-  });
-  const already = state.shopping.some((x) => !x.done && x.parts.some((p) => p.recipeId === r.id));
+  const rows = r.ingredients.filter((x) => !x.startsWith('## ')).map((x) => ({ ...shopRow(x, f), listed: inList(state.shopping, r.id, x) }));
+  const already = rows.some((p) => p.listed);
   $('#shop-info').textContent = (servings ? `Quantità per ${servings} ${servings === 1 ? 'porzione' : 'porzioni'}. ` : '') +
     'Togli la spunta a quello che hai già in casa.' +
-    (already ? ' Questa ricetta è già in lista: le quantità si sommeranno.' : '');
+    (already ? ' Quelli già in lista non sono selezionati.' : '');
   $('#shop-pick').innerHTML = rows.map((p, i) => `<li><label>
-      <input type="checkbox" data-i="${i}" ${isTapWater(p) ? '' : 'checked'}>
+      <input type="checkbox" data-i="${i}" ${p.listed || isTapWater(p) ? '' : 'checked'}>
       <span class="shop-name">${esc(p.name)}</span>
       <span class="muted">${p.qty != null ? formatQty(p.qty, p.unit) : p.qb ? 'q.b.' : ''}</span>
     </label></li>`).join('');
@@ -279,11 +306,11 @@ function openShopDialog(r, servings) {
   $('#shop-form').onsubmit = async (e) => {
     e.preventDefault();
     const sel = picked();
-    sel.forEach((p) => addToList(state.shopping, p, r));
+    sel.forEach((p) => addToList(state.shopping, p, r, p.line));
     $('#shop-dialog').close();
     await saveShopping();
-    const cart = $('#bar-actions .cart');
-    if (cart) cart.outerHTML = cartLink();
+    refreshCart();
+    onDone();
     toast(sel.length === 1 ? '1 ingrediente aggiunto alla lista' : `${sel.length} ingredienti aggiunti alla lista`);
   };
   $('#shop-dialog').showModal();
@@ -342,7 +369,7 @@ function drawShopping() {
     </li>`;
   };
   $('#shop-list').innerHTML = !state.shopping.length
-    ? `<div class="empty"><div class="empty-art">🛒</div><h2>La lista è vuota</h2><p>Apri una ricetta e tocca <b>Aggiungi alla lista della spesa</b>, oppure scrivi qui sopra.</p></div>`
+    ? `<div class="empty"><div class="empty-art">🛒</div><h2>La lista è vuota</h2><p>Apri una ricetta e tocca il carrello accanto agli ingredienti, oppure scrivi qui sopra.</p></div>`
     : `${todo.length ? `<section class="block"><h2>Da prendere</h2><ul class="shop-items">${todo.map(row).join('')}</ul></section>` : '<p class="none">Hai preso tutto.</p>'}
       ${done.length ? `<section class="block"><div class="block-head"><h2>Presi</h2><button class="btn ghost small" data-act="clear-done">Togli i presi</button></div><ul class="shop-items">${done.map(row).join('')}</ul></section>` : ''}
       <div class="actions">

@@ -229,6 +229,14 @@ textarea { resize: vertical; line-height: 1.45; }
   border-radius: 999px; background: var(--accent); color: var(--accent-ink);
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
+.ing-text { flex: 1; min-width: 0; }
+.ing-cart {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -9px -8px -9px 0;
+  border: 0; background: none; color: var(--ink-2); cursor: pointer;
+}
+.ing-cart svg { width: 32px; height: 32px; padding: 6px; border-radius: 50%; background: var(--surface-2); }
+.ing-cart.on { color: var(--accent-ink); }
+.ing-cart.on svg { background: var(--accent); }
 .btn.wide { width: 100%; margin-top: 12px; }
 .btn.small { padding: 6px 12px; font-size: 14px; }
 .shop-pick, .shop-items { list-style: none; margin: 0; padding: 0; }

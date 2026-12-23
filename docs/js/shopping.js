@@ -119,13 +119,30 @@ export function itemQty(item) {
 export const itemSources = (item) => [...new Set(item.parts.map((p) => p.title).filter(Boolean))];
 
 // Aggiunge un ingrediente: si somma a quello già in lista, se non è già stato preso.
-export function addToList(list, ing, from = {}) {
-  const part = { qty: ing.qty, unit: ing.unit, qb: ing.qb, recipeId: from.id || '', title: from.title || '' };
+export function addToList(list, ing, from = {}, line = '') {
+  const part = { qty: ing.qty, unit: ing.unit, qb: ing.qb, recipeId: from.id || '', title: from.title || '', line };
   const old = ing.key && list.find((x) => !x.done && x.key === ing.key);
   if (old) { old.parts.push(part); return old; }
   const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: ing.name, key: ing.key, done: false, parts: [part] };
   list.push(item);
   return item;
+}
+
+// La riga di una ricetta è già tra le cose da prendere? (le voci della prima versione non hanno "line")
+const isPart = (x, p, recipeId, line, key) => p.recipeId === recipeId && (p.line ? p.line === line : !!key && x.key === key);
+export function inList(list, recipeId, line) {
+  const { key } = parseIngredient(line);
+  return list.some((x) => !x.done && x.parts.some((p) => isPart(x, p, recipeId, line, key)));
+}
+// Toglie solo la quota di quella ricetta: il resto della voce rimane.
+export function removeFromList(list, recipeId, line) {
+  const { key } = parseIngredient(line);
+  return list.filter((x) => {
+    if (x.done) return true;
+    const n = x.parts.length;
+    x.parts = x.parts.filter((p) => !isPart(x, p, recipeId, line, key));
+    return x.parts.length === n || x.parts.length > 0;
+  });
 }
 
 export function listText(list) {

@@ -1,5 +1,5 @@
 // App disponibile anche offline. Cambia VERSION a ogni modifica dei file.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/parser.js', 'js/importer.js', 'js/shopping.js',
